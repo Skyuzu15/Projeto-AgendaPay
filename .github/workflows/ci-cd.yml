@@ -68,8 +68,8 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Construir e publicar
         id: build
         uses: docker/build-push-action@v6
@@ -89,10 +89,14 @@ jobs:
     environment: test
     timeout-minutes: 15
     steps:
+      - name: Ambiente sem segredos configurados
+        if: secrets.DEPLOY_HOST == ''
+        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em testes fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
+        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -110,6 +114,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh test"
       - name: Verificar fumaça
+        if: secrets.DEPLOY_HOST != ''
         env:
           TEST_ENV_URL: ${{ secrets.TEST_ENV_URL }}
         run: |
@@ -121,6 +126,7 @@ jobs:
           done
           exit 1
       - name: Confirmar versão
+        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -154,10 +160,14 @@ jobs:
       name: production
     timeout-minutes: 20
     steps:
+      - name: Ambiente sem segredos configurados
+        if: secrets.DEPLOY_HOST == ''
+        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em producao fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
+        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -175,11 +185,13 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh production"
       - name: Verificar aplicação
+        if: secrets.DEPLOY_HOST != ''
         env:
           PRODUCTION_ENV_URL: ${{ secrets.PRODUCTION_ENV_URL }}
         run: |
           curl --fail --silent "$PRODUCTION_ENV_URL/health/ready"
       - name: Confirmar versão
+        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

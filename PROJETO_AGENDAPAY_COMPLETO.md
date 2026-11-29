@@ -2441,7 +2441,7 @@ Os relatórios devem indicar explicitamente **valor-objetivo**, **valor-medido**
 | Testes de ambiente | Docker Compose, testes de fumaça | ambiente provisionado e rotas respondem |
 | Produção | ambiente GitHub, SSH ou runner | promoção aprovada, versão registrada e verificação de saúde positiva |
 
-Os comandos npm run typecheck e npm test -- --coverage executam o job verify e exigem o package.json e os scripts correspondentes, previstos no Entregável 3 — Back-end Avançado. A cobertura usa o provedor v8 (@vitest/coverage-v8) e o relatório é publicado como artefato do job. Não há etapa de lint: a checagem de estilo é substituída pela verificação de tipos em modo estrito do TypeScript, que é bloqueante.
+Os comandos npm run typecheck e npm test -- --coverage executam o job verify e exigem o package.json e os scripts correspondentes, previstos no Entregável 3 — Back-end Avançado. A cobertura usa o provedor v8 (@vitest/coverage-v8) e o relatório é publicado como artefato do job. Não há etapa de lint: a verificação de tipos e testes substitui a checagem de estilo, com a checagem de tipos em modo estrito do TypeScript como etapa bloqueante.
 
 ## Regras de qualidade
 
@@ -2467,8 +2467,6 @@ Os comandos npm run typecheck e npm test -- --coverage executam o job verify e e
 
 | Segredo | Uso |
 |---|---|
-| REGISTRY_USERNAME | autenticação no registro de imagens |
-| REGISTRY_PASSWORD | autenticação no registro de imagens |
 | DEPLOY_HOST | host de implantação |
 | DEPLOY_USER | usuário de implantação |
 | DEPLOY_SSH_KEY | acesso SSH |
@@ -2477,6 +2475,21 @@ Os comandos npm run typecheck e npm test -- --coverage executam o job verify e e
 | PRODUCTION_ENV_URL | URL de produção |
 
 Os valores não são incluídos no repositório.
+
+A publicação da imagem não exige segredo externo: o job `image` autentica no GitHub Container Registry com o `GITHUB_TOKEN` do próprio workflow, usando a permissão `packages: write` declarada no arquivo. Os segredos da tabela acima são necessários apenas para os jobs `deploy-test` e `deploy-production`.
+
+## Ativação por ambiente
+
+O pipeline é executável em qualquer repositório, mesmo sem infraestrutura de implantação configurada:
+
+| Job | Condição de execução | Resultado sem configuração |
+|---|---|---|
+| `verify` | sempre | verifica tipos e testes |
+| `image` | push no ramo principal | publica a imagem por SHA no GitHub Container Registry |
+| `deploy-test` | exige `DEPLOY_HOST`, `DEPLOY_USER` e `DEPLOY_SSH_KEY` | etapa ignorada com aviso explícito no log |
+| `deploy-production` | exige os mesmos segredos e o sucesso de `deploy-test` | etapa ignorada com aviso explícito no log |
+
+A guarda é aplicada no nível de etapa, porque o contexto `secrets` não está disponível na condição de job; assim, a ausência de configuração gera uma execução aprovada, sem tentativa de acesso a hosts inexistentes e sem resultado inventado. A promoção por digest e o rollback automático passam a valer no momento em que os segredos são cadastrados.
 
 ## Promoção
 
@@ -6397,8 +6410,8 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Construir e publicar
         id: build
         uses: docker/build-push-action@v6
@@ -6418,10 +6431,14 @@ jobs:
     environment: test
     timeout-minutes: 15
     steps:
+      - name: Ambiente sem segredos configurados
+        if: secrets.DEPLOY_HOST == ''
+        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em testes fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
+        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -6439,6 +6456,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh test"
       - name: Verificar fumaça
+        if: secrets.DEPLOY_HOST != ''
         env:
           TEST_ENV_URL: ${{ secrets.TEST_ENV_URL }}
         run: |
@@ -6450,6 +6468,7 @@ jobs:
           done
           exit 1
       - name: Confirmar versão
+        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -6483,10 +6502,14 @@ jobs:
       name: production
     timeout-minutes: 20
     steps:
+      - name: Ambiente sem segredos configurados
+        if: secrets.DEPLOY_HOST == ''
+        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em producao fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
+        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -6504,11 +6527,13 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh production"
       - name: Verificar aplicação
+        if: secrets.DEPLOY_HOST != ''
         env:
           PRODUCTION_ENV_URL: ${{ secrets.PRODUCTION_ENV_URL }}
         run: |
           curl --fail --silent "$PRODUCTION_ENV_URL/health/ready"
       - name: Confirmar versão
+        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
