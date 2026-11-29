@@ -70,7 +70,7 @@ O pipeline é executável em qualquer repositório, mesmo sem infraestrutura de 
 | `deploy-test` | exige `DEPLOY_HOST`, `DEPLOY_USER` e `DEPLOY_SSH_KEY` | etapa ignorada com aviso explícito no log |
 | `deploy-production` | exige os mesmos segredos e o sucesso de `deploy-test` | etapa ignorada com aviso explícito no log |
 
-A guarda é aplicada no nível de etapa, porque o contexto `secrets` não está disponível na condição de job; assim, a ausência de configuração gera uma execução aprovada, sem tentativa de acesso a hosts inexistentes e sem resultado inventado. A promoção por digest e o rollback automático passam a valer no momento em que os segredos são cadastrados.
+A guarda é aplicada dentro do script de cada etapa, porque o contexto `secrets` não pode ser usado em condições `if` no GitHub Actions; assim, a ausência de configuração gera uma execução aprovada, com aviso explícito no log, sem tentativa de acesso a hosts inexistentes e sem resultado inventado. A promoção por digest e o rollback automático passam a valer no momento em que os segredos são cadastrados.
 
 ## Promoção
 

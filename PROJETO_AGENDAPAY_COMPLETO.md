@@ -2489,7 +2489,7 @@ O pipeline é executável em qualquer repositório, mesmo sem infraestrutura de 
 | `deploy-test` | exige `DEPLOY_HOST`, `DEPLOY_USER` e `DEPLOY_SSH_KEY` | etapa ignorada com aviso explícito no log |
 | `deploy-production` | exige os mesmos segredos e o sucesso de `deploy-test` | etapa ignorada com aviso explícito no log |
 
-A guarda é aplicada no nível de etapa, porque o contexto `secrets` não está disponível na condição de job; assim, a ausência de configuração gera uma execução aprovada, sem tentativa de acesso a hosts inexistentes e sem resultado inventado. A promoção por digest e o rollback automático passam a valer no momento em que os segredos são cadastrados.
+A guarda é aplicada dentro do script de cada etapa, porque o contexto `secrets` não pode ser usado em condições `if` no GitHub Actions; assim, a ausência de configuração gera uma execução aprovada, com aviso explícito no log, sem tentativa de acesso a hosts inexistentes e sem resultado inventado. A promoção por digest e o rollback automático passam a valer no momento em que os segredos são cadastrados.
 
 ## Promoção
 
@@ -6431,14 +6431,10 @@ jobs:
     environment: test
     timeout-minutes: 15
     steps:
-      - name: Ambiente sem segredos configurados
-        if: secrets.DEPLOY_HOST == ''
-        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em testes fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
-        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -6447,6 +6443,10 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Ambiente de testes sem DEPLOY_HOST; a implantacao foi ignorada."
+            exit 0
+          fi
           install -m 600 -D /dev/null ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
@@ -6456,10 +6456,13 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh test"
       - name: Verificar fumaça
-        if: secrets.DEPLOY_HOST != ''
         env:
           TEST_ENV_URL: ${{ secrets.TEST_ENV_URL }}
         run: |
+          if [ -z "$TEST_ENV_URL" ]; then
+            echo "::notice::TEST_ENV_URL nao configurada; a verificacao de fumaca foi ignorada."
+            exit 0
+          fi
           for attempt in 1 2 3 4 5; do
             if curl --fail --silent "$TEST_ENV_URL/health/ready"; then
               exit 0
@@ -6468,13 +6471,16 @@ jobs:
           done
           exit 1
       - name: Confirmar versão
-        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Ambiente de testes sem DEPLOY_HOST; a confirmacao de versao foi ignorada."
+            exit 0
+          fi
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           scp -i ~/.ssh/deploy_key scripts/promote.sh "promote.sh"
@@ -6488,6 +6494,10 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Sem ambiente configurado; o rollback nao se aplica."
+            exit 0
+          fi
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           scp -i ~/.ssh/deploy_key scripts/rollback.sh "rollback.sh"
@@ -6502,14 +6512,10 @@ jobs:
       name: production
     timeout-minutes: 20
     steps:
-      - name: Ambiente sem segredos configurados
-        if: secrets.DEPLOY_HOST == ''
-        run: echo "::notice::Segredos de implantacao ausentes; a implantacao em producao fica ignorada ate a configuracao do ambiente."
       - name: Obter código
         uses: actions/checkout@v4
       - name: Implantar imagem
         id: deploy
-        if: secrets.DEPLOY_HOST != ''
         env:
           IMAGE: ${{ needs.image.outputs.tag }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
@@ -6518,6 +6524,10 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Ambiente de producao sem DEPLOY_HOST; a implantacao foi ignorada."
+            exit 0
+          fi
           install -m 600 -D /dev/null ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
@@ -6527,19 +6537,25 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "chmod +x deploy.sh rollback.sh promote.sh && IMAGE='$IMAGE' IMAGE_DIGEST='$IMAGE_DIGEST' ./deploy.sh production"
       - name: Verificar aplicação
-        if: secrets.DEPLOY_HOST != ''
         env:
           PRODUCTION_ENV_URL: ${{ secrets.PRODUCTION_ENV_URL }}
         run: |
+          if [ -z "$PRODUCTION_ENV_URL" ]; then
+            echo "::notice::PRODUCTION_ENV_URL nao configurada; a verificacao da aplicacao foi ignorada."
+            exit 0
+          fi
           curl --fail --silent "$PRODUCTION_ENV_URL/health/ready"
       - name: Confirmar versão
-        if: secrets.DEPLOY_HOST != ''
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Ambiente de producao sem DEPLOY_HOST; a confirmacao de versao foi ignorada."
+            exit 0
+          fi
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           scp -i ~/.ssh/deploy_key scripts/promote.sh "promote.sh"
@@ -6553,6 +6569,10 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::Sem ambiente configurado; o rollback nao se aplica."
+            exit 0
+          fi
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           scp -i ~/.ssh/deploy_key scripts/rollback.sh "rollback.sh"
