@@ -1,0 +1,829 @@
+openapi: 3.0.3
+info:
+  title: AgendaPay API
+  version: 1.0.0
+  description: |
+    Contrato proposto da API REST de agendamento de serviços com pagamentos.
+    Valores monetários são inteiros em centavos e as datas usam UTC.
+    O gateway de pagamento e os provedores de notificação são simulados.
+servers:
+  - url: https://api.agendapay.local
+    description: Ambiente local de referência
+  - url: https://api.agendapay.example
+    description: Ambiente de exemplo
+tags:
+  - name: Auth
+  - name: Services
+  - name: Professionals
+  - name: Appointments
+  - name: Payments
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Cadastra um usuário
+      operationId: registerUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Usuário cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Autentica um usuário
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credenciais emitidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Renova o token de acesso
+      operationId: refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Tokens renovados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/services:
+    get:
+      tags: [Services]
+      summary: Lista serviços ativos
+      operationId: listServices
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Página de serviços
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Services]
+      summary: Cria um serviço
+      operationId: createService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceInput'
+      responses:
+        '201':
+          description: Serviço criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/services/{serviceId}:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    get:
+      tags: [Services]
+      summary: Obtém um serviço
+      operationId: getService
+      responses:
+        '200':
+          description: Serviço encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Services]
+      summary: Atualiza um serviço
+      operationId: updateService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceInput'
+      responses:
+        '200':
+          description: Serviço atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/professionals:
+    get:
+      tags: [Professionals]
+      summary: Lista profissionais
+      operationId: listProfessionals
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: serviceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: availableOn
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Página de profissionais
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfessionalPage'
+  /api/v1/professionals/{professionalId}:
+    parameters:
+      - $ref: '#/components/parameters/ProfessionalId'
+    get:
+      tags: [Professionals]
+      summary: Obtém um profissional
+      operationId: getProfessional
+      responses:
+        '200':
+          description: Profissional encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Professional'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/professionals/{professionalId}/availability:
+    get:
+      tags: [Professionals]
+      summary: Lista horários disponíveis
+      operationId: listAvailability
+      parameters:
+        - $ref: '#/components/parameters/ProfessionalId'
+        - name: serviceId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Horários disponíveis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, slots]
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  slots:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilitySlot'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/appointments:
+    get:
+      tags: [Appointments]
+      summary: Lista agendamentos visíveis ao usuário
+      operationId: listAppointments
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/AppointmentStatus'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Página de agendamentos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentPage'
+    post:
+      tags: [Appointments]
+      summary: Cria um agendamento
+      operationId: createAppointment
+      x-idempotency-key-required: true
+      x-events:
+        - agendamento.criado
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppointmentRequest'
+      responses:
+        '201':
+          description: Agendamento criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/appointments/{appointmentId}:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    get:
+      tags: [Appointments]
+      summary: Obtém um agendamento
+      operationId: getAppointment
+      responses:
+        '200':
+          description: Agendamento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/appointments/{appointmentId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      tags: [Appointments]
+      summary: Cancela um agendamento
+      operationId: cancelAppointment
+      x-idempotency-key-required: true
+      x-events:
+        - agendamento.cancelado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelAppointmentRequest'
+      responses:
+        '200':
+          description: Agendamento cancelado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/payments:
+    get:
+      tags: [Payments]
+      summary: Lista pagamentos visíveis ao usuário
+      operationId: listPayments
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: appointmentId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Página de pagamentos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentPage'
+    post:
+      tags: [Payments]
+      summary: Cria ou retoma a tentativa de pagamento de um agendamento
+      operationId: createPayment
+      description: |
+        A tentativa automática de pagamento é iniciada quando o módulo de Pagamentos
+        consome o evento agendamento.criado. Esta rota é idempotente e retoma a
+        tentativa existente para o mesmo agendamento, sem gerar uma segunda cobrança.
+        Existe no máximo um pagamento ativo por agendamento.
+      x-idempotency-key-required: true
+      x-events:
+        - pagamento.confirmado
+        - pagamento.falhou
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '201':
+          description: Tentativa criada ou retomada; a confirmação pode ser assíncrona
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/payments/{paymentId}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      tags: [Payments]
+      summary: Obtém um pagamento
+      operationId: getPayment
+      responses:
+        '200':
+          description: Pagamento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/payments/{paymentId}/refund:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      tags: [Payments]
+      summary: Solicita reembolso
+      operationId: refundPayment
+      x-idempotency-key-required: true
+      x-events:
+        - pagamento.reembolsado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      responses:
+        '202':
+          description: Reembolso aceito para processamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProfessionalId:
+      name: professionalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AppointmentId:
+      name: appointmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  headers:
+    RequestId:
+      description: Identificador de correlação da requisição
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Credencial ausente ou inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Usuário não autorizado para a operação
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Conflito de estado ou de idempotência
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Conteúdo inválido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Dependência essencial indisponível
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 12
+        role:
+          type: string
+          enum: [CLIENT, PROFESSIONAL, ADMIN]
+        name:
+          type: string
+          maxLength: 120
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    AuthResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          example: 900
+    ServiceInput:
+      type: object
+      required: [name, durationMinutes, amountInCents]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        category:
+          type: string
+        durationMinutes:
+          type: integer
+          minimum: 15
+        amountInCents:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+          default: true
+    Service:
+      allOf:
+        - $ref: '#/components/schemas/ServiceInput'
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    Professional:
+      type: object
+      required: [id, name, specialties]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        specialties:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+    AvailabilitySlot:
+      type: object
+      required: [startsAt, endsAt, available]
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        available:
+          type: boolean
+    CreateAppointmentRequest:
+      type: object
+      required: [professionalId, serviceId, startsAt]
+      properties:
+        professionalId:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        notes:
+          type: string
+          maxLength: 500
+    AppointmentStatus:
+      type: string
+      enum: [AGUARDANDO_PAGAMENTO, CONFIRMADO, CANCELADO, EXPIRADO, FALHO]
+    Appointment:
+      type: object
+      required: [id, clientId, professionalId, serviceId, startsAt, endsAt, amountInCents, currency, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+          format: uuid
+        professionalId:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        amountInCents:
+          type: integer
+        currency:
+          type: string
+          enum: [BRL]
+        status:
+          $ref: '#/components/schemas/AppointmentStatus'
+        createdAt:
+          type: string
+          format: date-time
+    CancelAppointmentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    PaymentStatus:
+      type: string
+      enum: [PENDENTE, CONFIRMADO, FALHO, REEMBOLSADO]
+    CreatePaymentRequest:
+      type: object
+      required: [appointmentId]
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        paymentMethodToken:
+          type: string
+          description: Token opaco produzido pelo gateway simulado; não é número de cartão
+    Payment:
+      type: object
+      required: [id, appointmentId, amountInCents, currency, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        appointmentId:
+          type: string
+          format: uuid
+        amountInCents:
+          type: integer
+        currency:
+          type: string
+          enum: [BRL]
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        providerReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    RefundRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlationId]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+            correlationId:
+              type: string
+              format: uuid
+    PageMeta:
+      type: object
+      required: [page, pageSize, total]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    ServicePage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    ProfessionalPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Professional'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    AppointmentPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Appointment'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    PaymentPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
