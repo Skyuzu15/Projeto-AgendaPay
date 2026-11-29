@@ -160,6 +160,7 @@ docker/nginx/nginx.conf, docker/postgres/init/001_schema.sql
 | Testes unitários | `npm test` | 11 arquivos, 32 testes aprovados, código de saída 0 |
 | Cobertura dos testes | `npm test -- --coverage` | relatório do provedor v8 gerado na pasta `coverage/` (18,71% de linhas no total do código) |
 | Compilação | `npm run build` | compilação TypeScript concluída, código de saída 0 |
+| Pipeline de CI/CD | GitHub Actions, push em `main` | execução aprovada no repositório público: verificação de tipos e testes, imagem publicada por SHA no GitHub Container Registry e etapas de implantação com aviso de ambiente não configurado |
 
 Limitação declarada: o ambiente de desenvolvimento não possui Docker; por isso a subida do Compose e os testes de integração com PostgreSQL e Redis não foram executados localmente. O procedimento está documentado em docs/02_backend_avancado.md, seção 3.5.3, e o pipeline de CI/CD executa a verificação de imagem e a fumaça no ambiente de testes.
 

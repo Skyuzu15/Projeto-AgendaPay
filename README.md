@@ -4,6 +4,8 @@ API REST para agendamento de serviços com pagamentos online, construída como m
 
 Projeto acadêmico do curso de **Tecnólogo em ADS**, desenvolvido para as disciplinas de Arquitetura de Software, Back-end Avançado e Tech Forge.
 
+Repositório: https://github.com/Skyuzu15/Projeto-AgendaPay
+
 ## Tecnologias Utilizadas
 
 - **Backend:** Node.js 22 + TypeScript (ESM, modo estrito) + Express

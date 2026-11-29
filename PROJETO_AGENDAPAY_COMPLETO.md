@@ -3316,6 +3316,7 @@ Os comandos abaixo foram executados neste projeto:
 | testes unitários | `npm test` | 11 arquivos, 32 testes aprovados (código de saída 0) |
 | cobertura | `npm test -- --coverage` | relatório do provedor v8 gerado na pasta `coverage/` (18,71% de linhas no total do código) |
 | compilação | `npm run build` | compilação TypeScript concluída (código de saída 0) |
+| pipeline de CI/CD | GitHub Actions, push em `main` no repositório público | execução aprovada: verificação de tipos e testes, construção da imagem e publicação em `ghcr.io/skyuzu15/projeto-agendapay:<sha>`, com as etapas de implantação concluídas e aviso de ambiente não configurado |
 
 Cobertura dos testes unitários: cache-aside (hit, miss, invalidação e bypass), circuit breaker (abertura e recuperação), gateway resiliente (orçamento de repetição e aprovação direta), domínio do agendamento (transições de estado), catálogo de eventos canônicos e envelope, serviço de pagamentos (retomada idempotente sem segunda cobrança), consumidor de Pagamentos (registro, início do pagamento, idempotência no evento repetido e descarte de evento sem identificador), consumidor de Agendamento (invalidação do cache de disponibilidade quando o pagamento falha), pagamento sem chamada externa em transação (gateway chamado sem conexão do pool em uso, falha do gateway mantendo o pagamento pendente e status e evento gravados na mesma transação), escrita transacional da outbox (mesmo cliente da transação para escrita do domínio, idempotência e evento) e serviço de autenticação (cadastro com hash, recusa genérica de credenciais e renovação de token). A cobertura global de 18,71% de linhas reflete o escopo unitário da suíte: rotas HTTP, adaptadores de banco e clientes de infraestrutura não são exercitados sem o ambiente com Docker.
 
@@ -4917,6 +4918,7 @@ docker/nginx/nginx.conf, docker/postgres/init/001_schema.sql
 | Testes unitários | `npm test` | 11 arquivos, 32 testes aprovados, código de saída 0 |
 | Cobertura dos testes | `npm test -- --coverage` | relatório do provedor v8 gerado na pasta `coverage/` (18,71% de linhas no total do código) |
 | Compilação | `npm run build` | compilação TypeScript concluída, código de saída 0 |
+| Pipeline de CI/CD | GitHub Actions, push em `main` | execução aprovada no repositório público: verificação de tipos e testes, imagem publicada por SHA no GitHub Container Registry e etapas de implantação com aviso de ambiente não configurado |
 
 Limitação declarada: o ambiente de desenvolvimento não possui Docker; por isso a subida do Compose e os testes de integração com PostgreSQL e Redis não foram executados localmente. O procedimento está documentado em docs/02_backend_avancado.md, seção 3.5.3, e o pipeline de CI/CD executa a verificação de imagem e a fumaça no ambiente de testes.
 
@@ -6361,7 +6363,6 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   verify:
@@ -6400,12 +6401,17 @@ jobs:
       packages: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
-      tag: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+      tag: ${{ steps.nome.outputs.tag }}
     steps:
       - name: Obter código
         uses: actions/checkout@v4
       - name: Configurar Buildx
         uses: docker/setup-buildx-action@v3
+      - name: Definir nome da imagem
+        id: nome
+        run: |
+          imagem="${{ env.REGISTRY }}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "tag=${imagem}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
       - name: Autenticar no registro
         uses: docker/login-action@v3
         with:
@@ -6418,7 +6424,7 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          tags: ${{ steps.nome.outputs.tag }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
